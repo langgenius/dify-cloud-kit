@@ -3,8 +3,11 @@ package s3
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"net/http"
 	"strings"
@@ -157,11 +160,21 @@ func normalizeSignatureVersion(version string) string {
 }
 
 func (s *S3Storage) Save(key string, data []byte) error {
-	_, err := s.client.PutObject(context.TODO(), &s3.PutObjectInput{
+	input := &s3.PutObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(key),
 		Body:   bytes.NewReader(data),
-	})
+	}
+	// Some S3-compatible endpoints reject the SDK's HTTPS checksum trailers.
+	// Save already has the full body, so send the same CRC32 as a header.
+	opts := s.client.Options()
+	if opts.RequestChecksumCalculation == aws.RequestChecksumCalculationWhenSupported &&
+		strings.HasPrefix(aws.ToString(opts.BaseEndpoint), "https://") {
+		var checksum [4]byte
+		binary.BigEndian.PutUint32(checksum[:], crc32.ChecksumIEEE(data))
+		input.ChecksumCRC32 = aws.String(base64.StdEncoding.EncodeToString(checksum[:]))
+	}
+	_, err := s.client.PutObject(context.TODO(), input)
 	return err
 }
 
