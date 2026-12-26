@@ -2,6 +2,7 @@ package local
 
 import (
 	"context"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -117,7 +118,10 @@ func (l *LocalStorage) Exists(key string) (bool, error) {
 	path := filepath.Join(l.root, key)
 
 	_, err := os.Stat(path)
-	return err == nil, nil
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (l *LocalStorage) State(key string) (oss.OSSState, error) {
