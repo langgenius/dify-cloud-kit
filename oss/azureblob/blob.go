@@ -189,7 +189,8 @@ func (a *AzureBlobStorage) Exists(key string) (bool, error) {
 	_, err := blobClient.GetProperties(context.TODO(), nil)
 
 	if err != nil {
-		if strings.Contains(err.Error(), "404") {
+		var respErr *azcore.ResponseError
+		if errors.As(err, &respErr) && respErr.StatusCode == http.StatusNotFound {
 			return false, nil
 		}
 		return false, err
